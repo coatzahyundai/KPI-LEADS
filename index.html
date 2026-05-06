@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hyundai Coatza - Reporte KPI Digital</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+
+    <style>
+        :root {
+            --hyundai-blue: #002c5f;
+            --hyundai-light-blue: #00aad2;
+        }
+
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background-color: #f3f4f6;
+        }
+
+        .hyundai-bg { background-color: var(--hyundai-blue); }
+        
+        .kpi-table th {
+            background-color: var(--hyundai-blue);
+            color: white;
+            font-weight: 600;
+            text-transform: uppercase;
+            font-size: 0.65rem;
+            padding: 0.75rem 0.25rem;
+        }
+
+        .chart-container {
+            position: relative;
+            height: 300px;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #pdf-header {
+            display: none;
+            background-color: var(--hyundai-blue);
+            color: white;
+            padding: 20px;
+            margin-bottom: 20px;
+            border-radius: 8px;
+        }
+
+        .loader {
+            border-top-color: var(--hyundai-light-blue);
+            animation: spinner 1.5s linear infinite;
+        }
+        @keyframes spinner {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        @media print {
+            .no-print { display: none !important; }
+        }
+    </style>
+</head>
+<body class="text-gray-800">
+
+    <div id="loginScreen" class="fixed inset-0 hyundai-bg flex items-center justify-center z-[100]">
+        <div class="bg-white p-8 rounded-xl shadow-2xl w-96 text-center">
+            <i class="fa-solid fa-car-side text-4xl text-blue-900 mb-2"></i>
+            <h2 class="text-2xl font-bold text-blue-900 mb-1">HYUNDAI COATZA</h2>
+            <p class="text-sm text-gray-500 mb-6">Acceso al Dashboard</p>
+            
+            <input type="password" id="passwordInput" placeholder="Ingresa tu Contraseña" class="w-full border p-3 rounded mb-4 focus:outline-none focus:ring-2 focus:ring-blue-800 text-center tracking-widest">
+            <button onclick="handleLogin()" class="w-full hyundai-bg text-white font-bold py-3 rounded shadow hover:bg-blue-800 transition">Ingresar</button>
+            <p id="loginError" class="text-red-500 text-sm mt-3 hidden font-semibold">Contraseña incorrecta</p>
+        </div>
+    </div>
+
+    <nav class="hyundai-bg text-white shadow-lg no-print">
+        <div class="container mx-auto px-6 py-4 flex justify-between items-center">
+            <div class="flex items-center space-x-4">
+                <i class="fa-solid fa-car-side text-3xl"></i>
+                <div>
+                    <h1 class="text-2xl font-bold tracking-wide">HYUNDAI <span style="color: var(--hyundai-light-blue)">COATZA</span></h1>
+                    <p class="text-xs text-gray-300" id="userWelcome">Reporte de Desempeño Digital</p>
+                </div>
+            </div>
+            <div class="flex items-center space-x-2 md:space-x-4">
+                <button id="btnUpload" onclick="document.getElementById('fileInput').click()" class="bg-white text-blue-900 px-3 py-2 rounded-lg text-sm font-semibold flex items-center shadow-md hidden">
+                    <i class="fa-solid fa-cloud-arrow-up mr-2 text-green-600"></i> Cargar Excel
+                </button>
+                <input type="file" id="fileInput" accept=".xlsx, .xls, .csv" class="hidden" onchange="handleFileUpload(event)">
+                
+                <button onclick="exportPDF()" class="bg-red-600 text-white px-3 py-2 rounded-lg text-sm font-semibold flex items-center shadow-md">
+                    <i class="fa-solid fa-file-pdf mr-2"></i> PDF
+                </button>
+                
+                <button onclick="logout()" class="bg-gray-700 text-white px-3 py-2 rounded-lg text-sm font-semibold flex items-center shadow-md">
+                    <i class="fa-solid fa-sign-out-alt"></i>
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="bg-white border-b shadow-sm sticky top-0 z-20 no-print">
+        <div class="container mx-auto px-6 py-3 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center space-x-4">
+                <div class="flex items-center space-x-2">
+                    <label class="font-bold text-gray-700 text-sm">Asesor:</label>
+                    <select id="advisorSelect" onchange="filterData()" class="border border-gray-300 rounded-md px-3 py-1 text-sm w-40 focus:ring-2 focus:ring-blue-800">
+                        <option value="all">Todos los Asesores</option>
+                    </select>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <label class="font-bold text-gray-700 text-sm">Mes:</label>
+                    <select id="monthSelect" onchange="filterData()" class="border border-gray-300 rounded-md px-2 py-1 text-sm focus:ring-2 focus:ring-blue-800">
+                        <option value="all">Todos</option>
+                    </select>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <label class="font-bold text-gray-700 text-sm">Año:</label>
+                    <select id="yearSelect" onchange="filterData()" class="border border-gray-300 rounded-md px-2 py-1 text-sm focus:ring-2 focus:ring-blue-800">
+                        <option value="all">Todos</option>
+                    </select>
+                </div>
+            </div>
+            <div id="dataStatus" class="text-xs text-gray-400 italic">Esperando conexión...</div>
+        </div>
+    </div>
+
+    <div id="report-content" class="container mx-auto px-4 py-8 bg-white md:bg-transparent hidden">
+        <div id="pdf-header" class="flex items-center justify-between">
+            <div class="flex items-center space-x-4">
+                <i class="fa-solid fa-car-side text-4xl text-white"></i>
+                <div>
+                    <h1 class="text-3xl font-bold tracking-wide">HYUNDAI <span style="color: var(--hyundai-light-blue)">COATZA</span></h1>
+                    <p class="text-sm text-gray-200 uppercase tracking-widest" id="pdf-subtitle">Reporte de Desempeño Digital</p>
+                </div>
+            </div>
+            <div class="text-right"><p id="pdf-date" class="text-xs text-gray-300"></p></div>
+        </div>
+
+        <div class="mb-6 border-b-2 border-blue-900 pb-2 flex justify-between items-end">
+            <h2 class="text-xl font-bold text-gray-800 uppercase tracking-tight">KPIs de Conversión Digital</h2>
+            <div class="text-xs text-gray-500 font-bold bg-gray-100 px-3 py-1 rounded" id="current-filter-label">VISTA GENERAL</div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+            <div class="bg-white p-3 rounded-xl shadow-sm border border-gray-200" id="col-grafico-asesor">
+                <h3 class="text-center font-bold text-gray-500 mb-2 uppercase text-[10px] tracking-widest">Leads por Asesor</h3>
+                <div class="chart-container"><canvas id="chartAdvisors"></canvas></div>
+            </div>
+            <div class="bg-white p-3 rounded-xl shadow-sm border border-gray-200">
+                <h3 class="text-center font-bold text-gray-500 mb-2 uppercase text-[10px] tracking-widest">Leads por Estatus</h3>
+                <div class="chart-container"><canvas id="chartStatus"></canvas></div>
+            </div>
+            <div class="bg-white p-3 rounded-xl shadow-sm border border-gray-200">
+                <h3 class="text-center font-bold text-gray-500 mb-2 uppercase text-[10px] tracking-widest">Sub Origen</h3>
+                <div class="chart-container"><canvas id="chartOrigin"></canvas></div>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden">
+            <div class="p-4 bg-gray-50 border-b flex justify-between items-center">
+                <h3 class="font-bold text-gray-800 text-sm"><i class="fa-solid fa-table mr-2 text-blue-900"></i>CONSOLIDADO DIARIO</h3>
+                <span id="table-summary" class="text-[10px] font-bold text-blue-700 bg-blue-50 px-3 py-1 rounded-full uppercase">Leads: 0 | Ventas: 0</span>
+            </div>
+            <div class="overflow-x-auto p-2">
+                <table class="w-full text-[11px] text-left kpi-table border-collapse">
+                    <thead>
+                        <tr class="text-center">
+                            <th class="rounded-tl-lg">Fecha</th><th>Asesor</th>
+                            <th class="bg-orange-600">Reasignados</th><th class="bg-indigo-600">Asignado</th>
+                            <th class="bg-emerald-600">Nuevo</th><th class="bg-yellow-500">En Proceso</th>
+                            <th class="bg-red-500">No Calificado</th><th class="bg-blue-500">Contactado</th>
+                            <th class="bg-cyan-600">Convertido</th>
+                            <th class="bg-blue-700">Solicitud</th>
+                            <th class="bg-green-600">Venta</th><th class="bg-gray-600 rounded-tr-lg">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody id="kpiTableBody" class="text-center text-gray-600"></tbody>
+                    <tfoot id="kpiTableFoot" class="font-bold bg-gray-200 text-center border-t-2 border-gray-400 hidden"></tfoot>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="statusModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[150]">
+        <div class="bg-white p-6 rounded-lg shadow-xl max-w-sm w-full text-center">
+            <div id="modalIcon" class="text-3xl mb-3"></div>
+            <h3 id="modalTitle" class="font-bold text-lg mb-1"></h3>
+            <p id="modalMsg" class="text-gray-500 text-sm mb-4"></p>
+            <button id="modalBtn" onclick="closeModal()" class="hyundai-bg text-white px-6 py-2 rounded text-sm hidden">Aceptar</button>
+        </div>
+    </div>
+
+    <script>
+        const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwTijBX16hC5o9C2jXT7HDFBUKpbUT1rOTMyaX5cvXQUTsBaE21t7UF0Navaaz5Kuno/exec';
+        Chart.register(ChartDataLabels);
+
+        let rawData = [];
+        let chartInstances = {};
+        let currentUser = null;
+        
+        const HYUNDAI_PALETTE = ['#002c5f', '#00aad2', '#4b5563', '#9ca3af', '#60a5fa', '#34d399', '#f59e0b', '#ef4444'];
+        const MONTH_NAMES = {"01":"Enero", "02":"Febrero", "03":"Marzo", "04":"Abril", "05":"Mayo", "06":"Junio", "07":"Julio", "08":"Agosto", "09":"Septiembre", "10":"Octubre", "11":"Noviembre", "12":"Diciembre"};
+
+        function handleLogin() {
+            const pass = document.getElementById('passwordInput').value.trim();
+            if(!pass) return;
+
+            showModal('Iniciando Sesión', 'Validando en Usuarios...', 'loading');
+            
+            fetch(SCRIPT_URL, {
+                method: 'POST',
+                redirect: 'follow',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({ action: 'login', password: pass })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if(data.exito) {
+                    currentUser = data;
+                    document.getElementById('loginScreen').classList.add('hidden');
+                    document.getElementById('report-content').classList.remove('hidden');
+                    document.getElementById('userWelcome').innerText = `Hola, ${data.nombre}`;
+                    
+                    configurarInterfaz();
+                    descargarDatosNube();
+                } else {
+                    closeModal();
+                    document.getElementById('loginError').classList.remove('hidden');
+                }
+            }).catch(() => showModal('Error', 'Error de conexión con Apps Script', 'error'));
+        }
+
+        function configurarInterfaz() {
+            const rol = currentUser.rol.toLowerCase();
+            if(rol.includes('geren')) {
+                document.getElementById('btnUpload').classList.remove('hidden');
+                document.getElementById('col-grafico-asesor').classList.remove('hidden');
+            } else {
+                document.getElementById('btnUpload').classList.add('hidden');
+                document.getElementById('col-grafico-asesor').classList.add('hidden');
+            }
+        }
+
+        function descargarDatosNube() {
+            showModal('Sincronizando', 'Obteniendo Leads...', 'loading');
+            fetch(SCRIPT_URL, {
+                method: 'POST',
+                redirect: 'follow',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({ action: 'getData' })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if(data.exito) {
+                    rawData = data.data || [];
+                    filterData(); // Al llamar a filterData se actualizan los filtros dinámicos automáticamente
+                    document.getElementById('dataStatus').innerText = `Sincronizado: ${new Date().toLocaleTimeString()}`;
+                    closeModal();
+                } else {
+                    showModal('Error', 'Respuesta incorrecta de la base de datos', 'error');
+                }
+            })
+            .catch(err => {
+                console.error("Error al obtener datos: ", err);
+                showModal('Error', 'Fallo al conectar con el servidor', 'error');
+            });
+        }
+
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            showModal('Procesando', 'Leyendo y limpiando Excel...', 'loading');
+            
+            reader.onload = function(e) {
+                const data = new Uint8Array(e.target.result);
+                const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+                const sheet = workbook.Sheets[workbook.SheetNames[0]];
+                
+                const rawArray = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+                
+                let headerRowIndex = -1;
+                for (let i = 0; i < rawArray.length; i++) {
+                    const rowStr = rawArray[i].join("").toLowerCase();
+                    if (rowStr.includes('fecha') || rowStr.includes('nombre') || rowStr.includes('estatus') || rowStr.includes('correo')) {
+                        headerRowIndex = i;
+                        break;
+                    }
+                }
+
+                if (headerRowIndex === -1) {
+                    showModal('Aviso', 'No se encontró información válida en el Excel. Revisa los encabezados.', 'error');
+                    return;
+                }
+
+                const headers = rawArray[headerRowIndex];
+                const jsonData = [];
+                for (let i = headerRowIndex + 1; i < rawArray.length; i++) {
+                    const rowData = rawArray[i];
+                    let obj = {};
+                    let hasData = false; 
+                    for (let j = 0; j < headers.length; j++) {
+                        let colName = headers[j];
+                        if (colName) {
+                            let val = rowData[j];
+                            if (val !== undefined && val !== "") hasData = true;
+                            obj[colName] = val;
+                        }
+                    }
+                    if (hasData) jsonData.push(obj);
+                }
+
+                const normalizedData = normalizeData(jsonData);
+                
+                if(normalizedData.length === 0) {
+                    showModal('Aviso', 'El Excel no contiene registros válidos.', 'error');
+                    return;
+                }
+
+                fetch(SCRIPT_URL, {
+                    method: 'POST',
+                    redirect: 'follow',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'saveData', data: normalizedData })
+                })
+                .then(res => res.json())
+                .then(resData => {
+                    if(resData.exito) {
+                        showModal('Éxito', 'Base de datos actualizada correctamente', 'success');
+                        setTimeout(descargarDatosNube, 1500);
+                    } else {
+                        showModal('Error', 'No se pudieron guardar los datos: ' + (resData.error || ''), 'error');
+                    }
+                })
+                .catch(err => {
+                    showModal('Error', 'Ocurrió un error en la subida', 'error');
+                });
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function normalizeData(data) {
+            const result = [];
+            data.forEach(row => {
+                const normalized = {};
+                let fieldsFound = 0; 
+                Object.keys(row).forEach(key => {
+                    const k = String(key).trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+                    
+                    if (k === 'fecha' || k.includes('fecha de') || k.includes('creacion')) {
+                        let d = row[key];
+                        if (d instanceof Date) {
+                            normalized.fecha = `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`;
+                        } else if (typeof d === 'number') {
+                            let dateObj = new Date(Math.round((d - 25569) * 86400 * 1000));
+                            dateObj.setMinutes(dateObj.getMinutes() + dateObj.getTimezoneOffset());
+                            normalized.fecha = `${String(dateObj.getDate()).padStart(2,'0')}/${String(dateObj.getMonth()+1).padStart(2,'0')}/${dateObj.getFullYear()}`;
+                        } else {
+                            let fStr = String(d).split(',')[0].split('T')[0].split(' ')[0].trim();
+                            if (fStr.includes('-')) {
+                                let p = fStr.split('-');
+                                if(p[0].length === 4) normalized.fecha = `${p[2]}/${p[1]}/${p[0]}`;
+                                else normalized.fecha = fStr;
+                            } else {
+                                normalized.fecha = fStr;
+                            }
+                        }
+                        if(normalized.fecha) fieldsFound++;
+                    }
+                    else if (k.includes('asesor') || k.includes('vendedor') || k.includes('ejecutivo')) { normalized.asesor = row[key]; fieldsFound++; }
+                    else if (k === 'estatus' || k === 'status' || k.includes('estado')) { normalized.estatus = row[key]; fieldsFound++; }
+                    else if (k === 'origen' || (k.includes('origen') && !k.includes('sub'))) { normalized.origen = row[key]; fieldsFound++; }
+                    else if (k.includes('asignacion') || k.includes('tipo asig')) { normalized.asignacion = row[key]; fieldsFound++; }
+                    else if (k.includes('nombre') || k.includes('cliente') || k.includes('prospecto')) { normalized.nombre = row[key]; fieldsFound++; }
+                    else if (k.includes('correo') || k.includes('email') || k.includes('mail')) { normalized.correo = row[key]; fieldsFound++; }
+                    else if (k.includes('telefono') || k.includes('celular') || k.includes('movil')) { normalized.telefono = row[key]; fieldsFound++; }
+                    else if (k.includes('suborigen') || k.includes('sub origen')) { normalized.suborigen = row[key]; fieldsFound++; }
+                    else if (k.includes('previo')) { normalized.previo = row[key]; fieldsFound++; }
+                    else if (k.includes('solicitud')) { normalized.solicitud = row[key]; fieldsFound++; }
+                    else if (k.includes('venta') || k.includes('entrega') || k.includes('factura')) { normalized.venta = row[key]; fieldsFound++; }
+                });
+                
+                if (fieldsFound > 0) {
+                    result.push(normalized);
+                }
+            });
+            return result;
+        }
+
+        // NUEVA LÓGICA DE FILTROS DINÁMICOS EN CASCADA
+        function updateFiltersUI() {
+            if (!rawData || rawData.length === 0) {
+                document.getElementById('advisorSelect').innerHTML = '<option value="all">Todos los Asesores</option>';
+                document.getElementById('monthSelect').innerHTML = '<option value="all">Todos</option>';
+                document.getElementById('yearSelect').innerHTML = '<option value="all">Todos</option>';
+                return;
+            }
+
+            let advSel = document.getElementById('advisorSelect').value;
+            let monSel = document.getElementById('monthSelect').value;
+            let yrSel = document.getElementById('yearSelect').value;
+
+            // Datos válidos para actualizar opciones de Asesor
+            let dataForAdv = rawData.filter(i => {
+                if (!i.fecha || !i.fecha.includes('/')) return (monSel === 'all' && yrSel === 'all');
+                const p = i.fecha.split('/');
+                return (monSel === 'all' || p[1] === monSel) && (yrSel === 'all' || p[2] === yrSel);
+            });
+
+            // Datos válidos para actualizar opciones de Mes
+            let dataForMon = rawData.filter(i => {
+                let aMatch = (advSel === 'all' || i.asesor === advSel);
+                if (!i.fecha || !i.fecha.includes('/')) return false;
+                const p = i.fecha.split('/');
+                let yMatch = (yrSel === 'all' || p[2] === yrSel);
+                return aMatch && yMatch;
+            });
+
+            // Datos válidos para actualizar opciones de Año
+            let dataForYr = rawData.filter(i => {
+                let aMatch = (advSel === 'all' || i.asesor === advSel);
+                if (!i.fecha || !i.fecha.includes('/')) return false;
+                const p = i.fecha.split('/');
+                let mMatch = (monSel === 'all' || p[1] === monSel);
+                return aMatch && mMatch;
+            });
+
+            let availableAdvisors = [...new Set(dataForAdv.map(i => i.asesor).filter(x=>x))].sort();
+            let availableMonths = [...new Set(dataForMon.map(i => i.fecha ? i.fecha.split('/')[1] : null).filter(x=>x))].sort();
+            let availableYears = [...new Set(dataForYr.map(i => i.fecha ? i.fecha.split('/')[2] : null).filter(x=>x))].sort();
+
+            // Lógica para bloquear Asesor si no es Gerente
+            let isGerente = currentUser.rol.toLowerCase().includes('geren');
+            if(!isGerente) {
+                let match = availableAdvisors.find(a => a.toLowerCase().includes(currentUser.nombre.toLowerCase()));
+                availableAdvisors = match ? [match] : [];
+            }
+
+            // Reconstruye el select y verifica si la opción anterior sigue siendo válida
+            function rebuildSelect(id, options, currentVal, mapObj, allLabel) {
+                const el = document.getElementById(id);
+                el.innerHTML = `<option value="all">${allLabel}</option>`;
+                options.forEach(o => {
+                    el.add(new Option(mapObj ? (mapObj[o] || o) : o, o));
+                });
+                if(options.includes(currentVal) || currentVal === 'all') {
+                    el.value = currentVal;
+                } else {
+                    el.value = 'all'; // Si la opción seleccionada ya no es válida (ej. Marzo en 2024), resetea.
+                }
+            }
+
+            rebuildSelect('advisorSelect', availableAdvisors, advSel, null, "Todos los Asesores");
+            rebuildSelect('monthSelect', availableMonths, monSel, MONTH_NAMES, "Todos");
+            rebuildSelect('yearSelect', availableYears, yrSel, null, "Todos");
+
+            if(!isGerente && availableAdvisors.length > 0) {
+                document.getElementById('advisorSelect').value = availableAdvisors[0];
+                document.getElementById('advisorSelect').disabled = true;
+            }
+        }
+
+        function filterData() {
+            // 1. Actualizamos la estructura de los menús desplegables primero
+            updateFiltersUI();
+
+            // 2. Tomamos los valores vigentes
+            let advisor = document.getElementById('advisorSelect').value;
+            const month = document.getElementById('monthSelect').value;
+            const year = document.getElementById('yearSelect').value;
+
+            // 3. Filtramos la base completa
+            let filtered = rawData.filter(i => {
+                let mMatch = true, yMatch = true, aMatch = true;
+                if(advisor !== 'all') aMatch = i.asesor === advisor;
+                
+                if(i.fecha && i.fecha.includes('/')) {
+                    const p = i.fecha.split('/');
+                    if(month !== 'all') mMatch = p[1] === month;
+                    if(year !== 'all') yMatch = p[2] === year;
+                } else {
+                    if(month !== 'all' || year !== 'all') return false;
+                }
+                return aMatch && mMatch && yMatch;
+            });
+
+            document.getElementById('current-filter-label').innerText = advisor === 'all' ? 'VISTA GENERAL' : `ASESOR: ${advisor.toUpperCase()}`;
+            renderCharts(filtered);
+            renderTable(filtered, advisor);
+        }
+
+        function renderCharts(data) {
+            const getCounts = (key) => {
+                const obj = {};
+                data.forEach(i => { const v = i[key] || 'N/A'; obj[v] = (obj[v] || 0) + 1; });
+                return obj;
+            };
+
+            if(currentUser.rol.toLowerCase().includes('geren')) {
+                updatePie('chartAdvisors', getCounts('asesor'));
+            }
+            updatePie('chartStatus', getCounts('estatus'));
+            updatePie('chartOrigin', getCounts('origen'));
+        }
+
+        function updatePie(id, dataObj) {
+            const ctx = document.getElementById(id);
+            if(!ctx) return;
+            const labels = Object.keys(dataObj);
+            const values = Object.values(dataObj);
+            const total = values.reduce((a,b) => a+b, 0);
+
+            if (chartInstances[id]) chartInstances[id].destroy();
+
+            chartInstances[id] = new Chart(ctx.getContext('2d'), {
+                type: 'pie',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: values,
+                        backgroundColor: labels.map((_, i) => HYUNDAI_PALETTE[i % HYUNDAI_PALETTE.length]),
+                        borderWidth: 1, borderColor: '#fff'
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    radius: '65%', 
+                    layout: { padding: { top: 35, bottom: 35, left: 50, right: 50 } },
+                    plugins: {
+                        legend: { display: false },
+                        datalabels: {
+                            color: '#002c5f', textAlign: 'center', font: { size: 9, weight: '700' },
+                            anchor: 'end', align: 'end', offset: 12, display: 'auto',
+                            formatter: (val, ctx) => {
+                                const name = ctx.chart.data.labels[ctx.dataIndex];
+                                const perc = ((val/total)*100).toFixed(0) + '%';
+                                return `${name.substring(0,10)}..\n(${val}) ${perc}`;
+                            },
+                            backgroundColor: 'rgba(255, 255, 255, 0.9)', borderRadius: 3, padding: 4, borderWidth: 1, borderColor: '#e5e7eb'
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderTable(data, selectedAdvisor) {
+            const tbody = document.getElementById('kpiTableBody');
+            const tfoot = document.getElementById('kpiTableFoot');
+            tbody.innerHTML = '';
+            
+            const grouped = {};
+            let totalLeads = 0;
+            let totalVentas = 0;
+            
+            let totals = { r:0, a:0, n:0, p:0, nc:0, c:0, conv:0, s:0, ve:0, t:0 };
+
+            data.forEach(r => {
+                const f = r.fecha || 'N/A';
+                if(!grouped[f]) grouped[f] = { f, r:0, a:0, n:0, p:0, nc:0, c:0, conv:0, s:0, ve:0, t:0 };
+                const g = grouped[f]; 
+                
+                g.t++; totals.t++;
+                totalLeads++;
+
+                const assign = (r.asignacion || '').toLowerCase();
+                const stat = (r.estatus || '').toLowerCase();
+                
+                if(assign.includes('reasignado')) { g.r++; totals.r++; }
+                else if(assign.includes('asignado')) { g.a++; totals.a++; }
+                
+                if(stat === 'nuevo') { g.n++; totals.n++; } 
+                else if(stat.includes('proceso')) { g.p++; totals.p++; }
+                else if(stat.includes('no calificado')) { g.nc++; totals.nc++; } 
+                else if(stat.includes('contactado')) { g.c++; totals.c++; }
+                else if(stat.includes('convertido')) { g.conv++; totals.conv++; }
+                
+                if(r.solicitud != null && r.solicitud !== "" && r.solicitud !== 0 && r.solicitud !== "0") { g.s++; totals.s++; }
+                if(r.venta != null && r.venta !== "" && r.venta !== 0 && r.venta !== "0") { g.ve++; totals.ve++; totalVentas++; }
+            });
+
+            document.getElementById('table-summary').innerText = `Leads: ${totalLeads} | Ventas: ${totalVentas}`;
+
+            Object.values(grouped).forEach(g => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-gray-50 border-b";
+                tr.innerHTML = `<td class="p-2 font-semibold text-blue-900">${g.f}</td><td class="p-2 italic">${selectedAdvisor === 'all'?'Multiple':selectedAdvisor}</td>
+                    <td class="text-orange-600 font-bold">${g.r||'-'}</td><td class="text-indigo-700 font-bold">${g.a||'-'}</td>
+                    <td class="text-emerald-700 font-bold">${g.n||'-'}</td><td class="text-yellow-700 font-bold">${g.p||'-'}</td>
+                    <td class="text-red-700 font-bold">${g.nc||'-'}</td><td>${g.c||'-'}</td>
+                    <td class="text-cyan-700 font-bold bg-cyan-50">${g.conv||'-'}</td>
+                    <td class="font-bold">${g.s||'-'}</td><td class="text-green-700 font-bold bg-green-50">${g.ve||'-'}</td>
+                    <td class="font-bold bg-gray-50">${g.t}</td>`;
+                tbody.appendChild(tr);
+            });
+
+            if(Object.keys(grouped).length > 0) {
+                tfoot.innerHTML = `
+                    <tr class="bg-gray-200 border-t-2 border-gray-400">
+                        <td colspan="2" class="p-3 font-bold text-left text-gray-800">TOTALES GENERALES</td>
+                        <td class="text-orange-600 font-bold">${totals.r}</td><td class="text-indigo-700 font-bold">${totals.a}</td>
+                        <td class="text-emerald-700 font-bold">${totals.n}</td><td class="text-yellow-700 font-bold">${totals.p}</td>
+                        <td class="text-red-700 font-bold">${totals.nc}</td><td class="font-bold">${totals.c}</td>
+                        <td class="text-cyan-700 font-bold bg-cyan-100">${totals.conv}</td>
+                        <td class="font-bold">${totals.s}</td><td class="text-green-800 font-bold bg-green-100">${totals.ve}</td>
+                        <td class="font-bold bg-gray-300">${totals.t}</td>
+                    </tr>`;
+                tfoot.classList.remove('hidden');
+            } else {
+                tfoot.innerHTML = '';
+                tfoot.classList.add('hidden');
+            }
+        }
+
+        function exportPDF() {
+            const header = document.getElementById('pdf-header');
+            const element = document.getElementById('report-content');
+            header.style.display = 'flex';
+            document.getElementById('pdf-date').innerText = `Emitido: ${new Date().toLocaleString()}`;
+            html2pdf().set({ margin: 5, filename: 'KPI_Hyundai_Coatza.pdf', jsPDF: { orientation: 'landscape' } })
+            .from(element).save().then(() => header.style.display = 'none');
+        }
+
+        function logout() { location.reload(); }
+        
+        function showModal(title, msg, type) {
+            const m = document.getElementById('statusModal');
+            document.getElementById('modalTitle').innerText = title;
+            document.getElementById('modalMsg').innerText = msg;
+            const icon = document.getElementById('modalIcon');
+            const btn = document.getElementById('modalBtn');
+            icon.innerHTML = type === 'loading' ? '<div class="loader rounded-full border-4 h-10 w-10 mx-auto"></div>' : (type === 'success' ? '✅' : '❌');
+            type === 'loading' ? btn.classList.add('hidden') : btn.classList.remove('hidden');
+            m.classList.remove('hidden');
+        }
+        function closeModal() { document.getElementById('statusModal').classList.add('hidden'); }
+    </script>
+</body>
+</html>
